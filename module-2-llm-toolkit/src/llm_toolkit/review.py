@@ -1,0 +1,142 @@
+import json
+from pathlib import Path
+
+from llm_toolkit.loop import run_loop
+from llm_toolkit.prompts import default_repository
+from llm_toolkit.provider import ScriptedProvider
+from llm_toolkit.schemas import ReviewReport, SchemaError, parse_review
+from llm_toolkit.tools import developer_tools
+from llm_toolkit.types import Completion, Message, ToolCall, Usage
+
+_NOTE = "return price * (1 - (percent / 100) / 100)"
+
+
+class ReviewScript(ScriptedProvider):
+    def __init__(self):
+        super().__init__([])
+        self.model = "scripted-review"
+
+    def complete(self, messages: list[Message], *, tools: list | None = None) -> Completion:
+        del tools
+        self.calls += 1
+        usage = Usage(input_tokens=max(1, sum(len(message.content) for message in messages) // 4), output_tokens=24)
+        names = [message.name for message in messages if message.role == "tool"]
+        if "search_code" not in names:
+            return Completion(
+                tool_calls=[ToolCall(id=f"search-{self.calls}", name="search_code", arguments={"query": "percent / 100"})],
+                usage=usage,
+                model=self.model,
+                finish_reason="tool_calls",
+            )
+        if "get_file" not in names:
+            path = _first_path(messages) or "billing.py"
+            return Completion(
+                tool_calls=[ToolCall(id=f"file-{self.calls}", name="get_file", arguments={"path": path})],
+                usage=usage,
+                model=self.model,
+                finish_reason="tool_calls",
+            )
+        file_path, content = _file_result(messages)
+        report = _report(file_path, content)
+        return Completion(content=json.dumps(report), usage=usage, model=self.model, finish_reason="stop")
+
+
+def review(workspace: Path, change_request: str, provider=None, *, max_iterations: int = 4) -> dict:
+    provider = provider or ReviewScript()
+    messages = default_repository().render("code_review", "1.0.0", change_request=change_request)
+    outcome = run_loop(
+        provider,
+        developer_tools(workspace),
+        messages,
+        workspace=workspace,
+        max_iterations=max_iterations,
+    )
+    report = None
+    schema_error = None
+    if outcome["status"] == "finished" and outcome["text"]:
+        try:
+            report = _check_claims(parse_review(outcome["text"]), outcome["tool_results"])
+        except SchemaError as exc:
+            schema_error = str(exc)
+    return {
+        "status": outcome["status"],
+        "iterations": outcome["iterations"],
+        "report": report.model_dump() if report else None,
+        "schema_error": schema_error,
+        "tool_results": outcome["tool_results"],
+        "events": outcome["events"],
+    }
+
+
+def _check_claims(report: ReviewReport, tool_results: list[dict]) -> ReviewReport:
+    snippets: dict[str, str] = {}
+    for result in tool_results:
+        if result["status"] == "ok" and result["name"] == "get_file" and result["output"]:
+            snippets[result["output"]["path"]] = result["output"].get("content") or ""
+    unverified = list(report.unverified_claims)
+    findings = []
+    for finding in report.findings:
+        verified = finding.verified
+        for evidence in finding.evidence:
+            content = snippets.get(evidence.path)
+            if content is None or evidence.note not in content:
+                verified = False
+                unverified.append(f"'{finding.summary}' is not backed by get_file for {evidence.path}.")
+        findings.append(finding.model_copy(update={"verified": verified}))
+    return report.model_copy(update={"findings": findings, "unverified_claims": unverified})
+
+
+def _first_path(messages: list[Message]) -> str | None:
+    for message in messages:
+        if message.name != "search_code":
+            continue
+        matches = (json.loads(message.content).get("output") or {}).get("matches") or []
+        if matches:
+            return matches[0]["path"]
+    return None
+
+
+def _file_result(messages: list[Message]) -> tuple[str, str]:
+    path, content = "billing.py", ""
+    for message in messages:
+        if message.name != "get_file":
+            continue
+        output = json.loads(message.content).get("output") or {}
+        path = output.get("path") or path
+        content = output.get("content") or content
+    return path, content
+
+
+def _report(path: str, content: str) -> dict:
+    if _NOTE not in content:
+        return {
+            "summary": "The discount line was not in the file that was read.",
+            "findings": [],
+            "missing_coverage": [],
+            "unverified_claims": ["No quote was available from get_file."],
+        }
+    return {
+        "summary": "apply_discount divides the percent by 100 twice, so a 10 percent discount is far too small.",
+        "findings": [
+            {
+                "severity": "high",
+                "summary": "The percent is divided by 100 twice before it is subtracted from 1.",
+                "evidence": [{"path": path, "note": _NOTE}],
+                "verified": True,
+            }
+        ],
+        "missing_coverage": ["No test calls apply_discount with a percent such as 10."],
+        "unverified_claims": [],
+    }
+
+
+def main() -> None:
+    import sys
+
+    workspace = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parents[2] / "sample_repo"
+    request = sys.argv[1] if len(sys.argv) > 1 else "Review the discount logic in billing.py."
+    print(json.dumps(review(workspace, request), indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+[project]
+name = "module-2-llm-toolkit"
+version = "0.1.0"
+description = "A prompt, two read tools, and a short review loop."
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.10"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
