@@ -1,21 +1,38 @@
 import json
-import time
 
+from llm_toolkit.provider import ProviderError, complete_with_retry
 from llm_toolkit.tools import Tool, execute
 from llm_toolkit.types import Message
 
 
-def run_loop(provider, tools: list[Tool], messages: list[Message], *, workspace, max_iterations: int = 4) -> dict:
+def estimate_tokens(messages: list[Message]) -> int:
+    def units(text: str) -> int:
+        return max(1, (len(text) + 3) // 4) if text else 0
+
+    return sum(
+        units(message.content or "") + sum(units(call.name + json.dumps(call.arguments)) for call in message.tool_calls)
+        for message in messages
+    )
+
+
+def run_loop(provider, tools: list[Tool], messages: list[Message], *, workspace, max_iterations: int = 4, max_context_tokens: int = 8000) -> dict:
     events = []
     tool_results = []
     for iteration in range(1, max_iterations + 1):
-        started = time.perf_counter()
-        completion = provider.complete(messages, tools=tools)
+        estimated = estimate_tokens(messages)
+        if estimated > max_context_tokens:
+            events.append({"event": "stopped", "reason": "context_limit", "estimated_tokens": estimated})
+            return _outcome("context_limit", messages, tool_results, events, iteration - 1)
+        try:
+            completion = complete_with_retry(provider, messages, tools=tools)
+        except ProviderError as exc:
+            events.append({"event": "llm.error", "error": str(exc), "retryable": exc.retryable})
+            return _outcome("error", messages, tool_results, events, iteration - 1, error=str(exc))
         events.append(
             {
                 "event": "llm.response",
                 "model": completion.model,
-                "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                "latency_ms": round(completion.latency_ms, 2),
                 "input_tokens": completion.usage.input_tokens,
                 "output_tokens": completion.usage.output_tokens,
                 "tool_calls": [call.name for call in completion.tool_calls],
@@ -34,7 +51,7 @@ def run_loop(provider, tools: list[Tool], messages: list[Message], *, workspace,
     return _outcome("max_iterations", messages, tool_results, events, max_iterations)
 
 
-def _outcome(status: str, messages, tool_results, events, iterations: int, text: str = "") -> dict:
+def _outcome(status: str, messages, tool_results, events, iterations: int, text: str = "", error: str | None = None) -> dict:
     return {
         "status": status,
         "text": text,
@@ -42,4 +59,5 @@ def _outcome(status: str, messages, tool_results, events, iterations: int, text:
         "tool_results": tool_results,
         "events": events,
         "iterations": iterations,
+        "error": error,
     }

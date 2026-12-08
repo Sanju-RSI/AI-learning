@@ -47,19 +47,34 @@ def _fill(template: str, variables: dict[str, str]) -> str:
     return _PLACEHOLDER.sub(replace, template)
 
 
+_RULES = (
+    "You review code. Use tools before you claim what a file says. "
+    "Do not claim that tests passed unless a tool ran them. "
+    "When you finish, reply with JSON only: "
+    '{"summary": "...", "findings": [], "missing_coverage": [], "unverified_claims": []}'
+)
+
+
 def default_repository() -> PromptRepository:
     repository = PromptRepository()
     repository.register(
         PromptTemplate(
             name="code_review",
             version="1.0.0",
-            system=(
-                "You review code. Use tools before you claim what a file says. "
-                "Do not claim that tests passed unless a tool ran them. "
-                "When you finish, reply with JSON only: "
-                '{"summary": "...", "findings": [], "missing_coverage": [], "unverified_claims": []}'
-            ),
+            system=_RULES,
             user="Review this change request:\n\n{change_request}",
+        )
+    )
+    repository.register(
+        PromptTemplate(
+            name="code_review",
+            version="1.1.0",
+            system=_RULES,
+            user=(
+                "Example: quote a line the tool returned. "
+                "Do not say the tests passed if you did not run them.\n\n"
+                "Review this change request:\n\n{change_request}"
+            ),
         )
     )
     return repository
