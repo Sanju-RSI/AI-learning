@@ -25,6 +25,9 @@ class PromptRepository:
     def register(self, template: PromptTemplate) -> None:
         self._templates[(template.name, template.version)] = template
 
+    def templates(self) -> list[PromptTemplate]:
+        return list(self._templates.values())
+
     def render(self, name: str, version: str, **variables: str) -> list[Message]:
         try:
             template = self._templates[(name, version)]
@@ -75,6 +78,18 @@ def default_repository() -> PromptRepository:
                 "Do not say the tests passed if you did not run them.\n\n"
                 "Review this change request:\n\n{change_request}"
             ),
+        )
+    )
+    repository.register(
+        PromptTemplate(
+            name="product_review",
+            version="1.0.0",
+            system=(
+                "You review a product note for the PDLC app. "
+                "Reply with JSON only: "
+                '{"summary": "...", "gaps": [], "ready": false}'
+            ),
+            user="Product note:\n\n{note}",
         )
     )
     return repository

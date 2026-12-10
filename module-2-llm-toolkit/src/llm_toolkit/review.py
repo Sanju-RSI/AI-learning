@@ -32,10 +32,26 @@ class ReviewScript(ScriptedProvider):
         return Completion(tool_calls=[call], usage=usage, model=self.model, finish_reason="tool_calls")
 
 
-def review(workspace: Path, change_request: str, provider=None, *, prompt_version: str = "1.1.0", max_iterations: int = 4, max_context_tokens: int = 8000) -> dict:
-    provider = provider or ReviewScript()
+def review(
+    workspace: Path,
+    change_request: str,
+    provider=None,
+    *,
+    prompt_version: str = "1.1.0",
+    max_iterations: int = 4,
+    max_context_tokens: int = 8000,
+) -> dict:
+    if provider is None:
+        provider = ReviewScript()
     messages = default_repository().render("code_review", prompt_version, change_request=change_request)
-    outcome = run_loop(provider, developer_tools(workspace), messages, workspace=workspace, max_iterations=max_iterations, max_context_tokens=max_context_tokens)
+    outcome = run_loop(
+        provider,
+        developer_tools(workspace),
+        messages,
+        workspace=workspace,
+        max_iterations=max_iterations,
+        max_context_tokens=max_context_tokens,
+    )
     report = None
     schema_error = None
     if outcome["status"] == "finished" and outcome["text"]:
@@ -50,6 +66,7 @@ def review(workspace: Path, change_request: str, provider=None, *, prompt_versio
         "schema_error": schema_error,
         "tool_results": outcome["tool_results"],
         "events": outcome["events"],
+        "trace": outcome["trace"],
     }
 
 
@@ -75,21 +92,28 @@ def _first_path(messages: list[Message]) -> str | None:
     for message in messages:
         if message.name != "search_code":
             continue
-        matches = (json.loads(message.content).get("output") or {}).get("matches") or []
+        output = _message_output(message)
+        matches = output.get("matches") or []
         if matches:
             return matches[0]["path"]
     return None
 
 
 def _file_result(messages: list[Message]) -> tuple[str, str]:
-    path, content = "billing.py", ""
+    path = "billing.py"
+    content = ""
     for message in messages:
         if message.name != "get_file":
             continue
-        output = json.loads(message.content).get("output") or {}
+        output = _message_output(message)
         path = output.get("path") or path
         content = output.get("content") or content
     return path, content
+
+
+def _message_output(message: Message) -> dict:
+    body = json.loads(message.content)
+    return body.get("output") or {}
 
 
 def _report(path: str, content: str) -> dict:
@@ -116,17 +140,27 @@ def _report(path: str, content: str) -> dict:
 
 
 def build_provider():
-    if os.environ.get("LLM_PROVIDER", "scripted").lower() != "ollama":
+    choice = os.environ.get("LLM_PROVIDER", "scripted").lower()
+    if choice != "ollama":
         return ReviewScript()
-    return OllamaProvider(model=os.environ.get("OLLAMA_MODEL", "llama3.2"), host=os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434"))
+    model = os.environ.get("OLLAMA_MODEL", "llama3.2")
+    host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
+    return OllamaProvider(model=model, host=host)
 
 
 def main() -> None:
     import sys
 
-    workspace = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parents[2] / "sample_repo"
-    request = sys.argv[1] if len(sys.argv) > 1 else "Review the discount logic in billing.py."
-    result = review(workspace, request, provider=build_provider(), prompt_version=os.environ.get("PROMPT_VERSION", "1.1.0"))
+    if len(sys.argv) > 2:
+        workspace = Path(sys.argv[2])
+    else:
+        workspace = Path(__file__).resolve().parents[2] / "sample_repo"
+    if len(sys.argv) > 1:
+        request = sys.argv[1]
+    else:
+        request = "Review the discount logic in billing.py."
+    prompt_version = os.environ.get("PROMPT_VERSION", "1.1.0")
+    result = review(workspace, request, provider=build_provider(), prompt_version=prompt_version)
     print(json.dumps(result, indent=2))
 
 

@@ -1,4 +1,6 @@
 import os
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +15,10 @@ class OutsideWorkspace(Exception):
     pass
 
 
+class ToolTimeout(Exception):
+    pass
+
+
 class SearchInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -24,6 +30,14 @@ class GetFileInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     path: str = Field(min_length=1)
+
+
+class RunTestsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm: bool
+    path: str | None = None
+    timeout_seconds: float = Field(default=20, gt=0, le=60)
 
 
 @dataclass
@@ -47,14 +61,13 @@ def ensure_inside(workspace: Path, raw: str) -> Path:
 
 
 def execute(tools: list[Tool], workspace: Path, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    tool = next((item for item in tools if item.name == name), None)
+    tool = _find_tool(tools, name)
     if tool is None:
         return _result(name, "rejected", error=f"Unknown tool {name}.")
     try:
         args = tool.input_model.model_validate(arguments)
     except ValidationError as exc:
-        location = ".".join(str(part) for part in exc.errors()[0]["loc"])
-        return _result(name, "rejected", error=f"{location}: {exc.errors()[0]['msg']}" if location else exc.errors()[0]["msg"])
+        return _result(name, "rejected", error=_validation_message(exc))
     if tool.path_field:
         raw = getattr(args, tool.path_field, None)
         if isinstance(raw, str) and raw.strip():
@@ -62,13 +75,22 @@ def execute(tools: list[Tool], workspace: Path, name: str, arguments: dict[str, 
                 ensure_inside(workspace, raw.strip())
             except OutsideWorkspace as exc:
                 return _result(name, "rejected", error=str(exc))
-    try:
-        output = tool.handler(args)
-    except FileNotFoundError as exc:
-        return _result(name, "error", error=str(exc))
-    except OutsideWorkspace as exc:
-        return _result(name, "rejected", error=str(exc))
-    return _result(name, "ok", output=output)
+    if getattr(args, "confirm", True) is not True:
+        return _result(name, "rejected", error="confirm must be true before this tool runs.")
+    attempts = 2
+    for attempt in range(1, attempts + 1):
+        try:
+            output = tool.handler(args)
+        except FileNotFoundError as exc:
+            return _result(name, "error", error=str(exc))
+        except OutsideWorkspace as exc:
+            return _result(name, "rejected", error=str(exc))
+        except ToolTimeout as exc:
+            if attempt == attempts:
+                return _result(name, "error", error=str(exc))
+            continue
+        return _result(name, "ok", output=output)
+    return _result(name, "error", error="The tool failed.")
 
 
 def developer_tools(workspace: Path) -> list[Tool]:
@@ -98,9 +120,41 @@ def developer_tools(workspace: Path) -> list[Tool]:
             raise FileNotFoundError(args.path)
         return {"path": path.relative_to(root).as_posix(), "content": path.read_text(encoding="utf-8")}
 
+    def run_tests(args: RunTestsInput) -> dict[str, Any]:
+        target = ensure_inside(root, args.path) if args.path else root
+        if not target.exists():
+            raise FileNotFoundError(args.path or str(root))
+        try:
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "-p",
+                    "no:cacheprovider",
+                    "--rootdir",
+                    str(root),
+                    "--override-ini",
+                    "pythonpath=.",
+                    "--override-ini",
+                    "testpaths=",
+                    str(target),
+                ],
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                timeout=args.timeout_seconds,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ToolTimeout(f"Tests timed out after {args.timeout_seconds:g} seconds.") from exc
+        output = ((completed.stdout or "") + (completed.stderr or "")).strip()
+        return {"passed": completed.returncode == 0, "returncode": completed.returncode, "output": output[-2000:]}
+
     return [
         Tool("search_code", "Find a text query in workspace files.", SearchInput, search, path_field="path"),
         Tool("get_file", "Read one file inside the workspace.", GetFileInput, get_file, path_field="path"),
+        Tool("run_tests", "Run pytest in the workspace after confirm is true.", RunTestsInput, run_tests, path_field="path"),
     ]
 
 
@@ -113,6 +167,21 @@ def _files(start: Path):
         for filename in filenames:
             if filename.endswith((".py", ".md", ".txt", ".json")):
                 yield Path(directory) / filename
+
+
+def _find_tool(tools: list[Tool], name: str) -> Tool | None:
+    for tool in tools:
+        if tool.name == name:
+            return tool
+    return None
+
+
+def _validation_message(exc: ValidationError) -> str:
+    first = exc.errors()[0]
+    location = ".".join(str(part) for part in first["loc"])
+    if not location:
+        return first["msg"]
+    return f"{location}: {first['msg']}"
 
 
 def _result(name: str, status: str, output: dict | None = None, error: str | None = None) -> dict[str, Any]:

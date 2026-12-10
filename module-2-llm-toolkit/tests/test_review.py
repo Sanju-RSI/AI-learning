@@ -30,6 +30,23 @@ def test_review_json_must_match_the_schema():
         parse_review("not json")
 
 
+def test_run_tests_waits_for_confirm_and_reports_the_sample(sample_repo: Path):
+    tools = developer_tools(sample_repo)
+    blocked = execute(tools, sample_repo, "run_tests", {"confirm": False})
+    assert blocked["status"] == "rejected"
+    assert "confirm" in blocked["error"]
+    ran = execute(tools, sample_repo, "run_tests", {"confirm": True, "path": "tests/test_billing.py"})
+    assert ran["status"] == "ok"
+    assert ran["output"]["passed"] is True
+
+
+def test_run_tests_stops_when_the_timeout_is_hit(tmp_path: Path):
+    (tmp_path / "test_slow.py").write_text("import time\n\ndef test_slow():\n    time.sleep(5)\n", encoding="utf-8")
+    result = execute(developer_tools(tmp_path), tmp_path, "run_tests", {"confirm": True, "timeout_seconds": 1})
+    assert result["status"] == "error"
+    assert "timed out" in result["error"]
+
+
 def test_bad_arguments_and_paths_outside_the_folder_are_rejected(tmp_path: Path):
     (tmp_path / "billing.py").write_text("return price * (1 - (percent / 100) / 100)\n", encoding="utf-8")
     tools = developer_tools(tmp_path)

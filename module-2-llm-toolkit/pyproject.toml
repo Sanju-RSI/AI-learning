@@ -1,9 +1,9 @@
 [project]
 name = "module-2-llm-toolkit"
 version = "0.1.0"
-description = "A prompt, two read tools, and a short review loop."
+description = "A prompt, three tools, a short review loop, and a session page."
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2.10", "ollama>=0.4"]
+dependencies = ["pydantic>=2.10", "ollama>=0.4", "mcp>=2.3"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

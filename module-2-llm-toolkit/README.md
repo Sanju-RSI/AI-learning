@@ -9,6 +9,7 @@ Module 2 has two parts. First, a reusable toolkit for calling a model, storing p
 ```bash
 ./venv/bin/pytest
 python3 review.py
+python3 serve.py
 ```
 
 No API key. `python3 review.py` searches `billing.py`, reads it, and prints a JSON review. A finding stays verified only when the quoted line came from `get_file`.
@@ -22,24 +23,23 @@ Build the toolkit first. The assistant should call those pieces instead of growi
 | 1 | Messages: system, user, assistant, tool. Record input tokens, output tokens, and latency. | Done | `src/llm_toolkit/types.py`, `src/llm_toolkit/loop.py` |
 | 2 | A prompt repository with a name and a version. | Done for two versions. `1.0.0` has the rules. `1.1.0` adds one example. | `src/llm_toolkit/prompts.py` |
 | 3 | Validate the model's JSON with Pydantic. | Done | `src/llm_toolkit/schemas.py` |
-| 4 | Tools with an input schema: `search_code`, `get_file`, later `run_tests`. | Started. Search and read are in. `run_tests` is not. | `src/llm_toolkit/tools.py` |
-| 5 | Run a tool only after the arguments are valid and the path stays inside the folder. Then add timeout, retry, and a clear error. | Started. Bad arguments and paths outside the folder are rejected. Timeout and retry are not in. | `src/llm_toolkit/tools.py` |
+| 4 | Tools with an input schema: `search_code`, `get_file`, `run_tests`. | Done. | `src/llm_toolkit/tools.py` |
+| 5 | Run a tool only after the arguments are valid and the path stays inside the folder. Then add timeout, retry, and a clear error. | Done. Bad arguments and paths outside the folder are rejected. `run_tests` runs only when `confirm` is true, stops on a timeout, and retries that timeout once. | `src/llm_toolkit/tools.py` |
 | 6 | Loop: call the model, run the tool, append the result, call the model again. Stop on a final answer, on an iteration limit, and on a context limit. | Done | `src/llm_toolkit/loop.py` |
-| 7 | A provider adapter so the loop does not care which model it calls. Handle streaming, timeout, retry, and rate limit. | Started. Scripted and Ollama are in. A timeout is retried. A bad request is not. Streaming and rate limits are not. | `src/llm_toolkit/provider.py` |
+| 7 | A provider adapter so the loop does not care which model it calls. Handle streaming, timeout, retry, and rate limit. | Done. Scripted, Ollama, and Claude use the same loop. A timeout or rate limit is retried. A bad request is not. Claude can stream. Temperature defaults to 0. | `src/llm_toolkit/provider.py` |
 | 8 | The review assistant: prompt, loop, and the rule that a quote must appear in the file that was read. | Done for this sample | `src/llm_toolkit/review.py` |
 | 9 | Tests for a bad tool call, a failed model call, a context limit, and a finding that invents a quote. Keep latency and tokens visible. | Done for those cases. | `tests/test_review.py` |
-| 10 | An HTTP API and a simple page that keep the session. | Not started | |
-| 11 | Expose the prompt list, JSON check, and the read-only tools through MCP. Leave `run_tests` off MCP. | Not started | |
-| 12 | Compare the same prompt on a second model, such as Claude. Add evaluation and trace export later: Ragas, DeepEval, Langfuse, or OpenTelemetry. | Not started | |
+| 10 | An HTTP API and a simple page that keep the session. | Done. `POST /reviews` stores the result. `GET /reviews/{session_id}` reads it back. The page at `/` does both. | `src/llm_toolkit/api.py` |
+| 11 | Expose the prompt list, JSON check, and the read-only tools through MCP. Leave `run_tests` off MCP. | Done. | `src/llm_toolkit/mcp_server.py` |
+| 12 | Compare prompts and providers. Record groundedness scores and export a trace. | Done. Zero-shot `1.0.0` is compared with few-shot `1.1.0`. The same review can run through two providers. Scores use the faithfulness, relevancy, precision, and recall names. Traces export in OpenTelemetry and Langfuse shape. These scores are computed from the tool results in this repo. They are not a hosted Ragas or Langfuse project. | `src/llm_toolkit/observe.py` |
 
-## What to do next
+## Reuse
 
-Stay in this order:
+The SDLC review and the PDLC product-note review both use the same prompt repository, Pydantic check, provider adapter, and loop. `review_product` in `src/llm_toolkit/pdlc.py` is the second app. MCP exposes `list_prompts`, `validate_review`, `search_code`, and `get_file` only.
 
-1. Add `run_tests` with `confirm=true` before it runs, plus a timeout around the tool.
-2. Put the assistant on a small HTTP API with a session id.
-3. Expose the finished prompt, schema, and read tools through MCP.
-4. Point the same review at Claude and compare the JSON, latency, and token counts.
+`python3 serve.py` serves the page at `http://127.0.0.1:8765`. It reviews `sample_repo` and keeps each result under a session id.
+
+Claude uses the same loop when `anthropic` is installed and `ANTHROPIC_API_KEY` is set. The tests use a fake Claude client, so they do not call the live API.
 
 To call Ollama instead of the scripted model:
 

@@ -25,6 +25,14 @@ class Finding(BaseModel):
     verified: bool
 
 
+class ProductReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    summary: str
+    gaps: list[str]
+    ready: bool
+
+
 class ReviewReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -37,7 +45,15 @@ class ReviewReport(BaseModel):
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 
 
+def parse_product(text: str) -> ProductReview:
+    return _parse(text, ProductReview)
+
+
 def parse_review(text: str) -> ReviewReport:
+    return _parse(text, ReviewReport)
+
+
+def _parse(text: str, model: type[BaseModel]):
     fenced = _FENCE.search(text)
     payload = fenced.group(1).strip() if fenced else text.strip()
     start = payload.find("{")
@@ -49,6 +65,6 @@ def parse_review(text: str) -> ReviewReport:
     except json.JSONDecodeError as exc:
         raise SchemaError(f"The model response is not JSON: {exc.msg}.") from exc
     try:
-        return ReviewReport.model_validate(data)
+        return model.model_validate(data)
     except ValidationError as exc:
-        raise SchemaError(f"The JSON does not match ReviewReport: {exc}") from exc
+        raise SchemaError(f"The JSON does not match {model.__name__}: {exc}") from exc
