@@ -1,0 +1,34 @@
+# Store paragraph chunks, then print the closest chunk for each question.
+
+from pathlib import Path
+
+from chunk import chunk_paragraphs
+from ingest import load_documents
+from store import MemoryStore
+
+
+def main() -> None:
+    root = Path(__file__).resolve().parent / "sample_docs"
+    store = MemoryStore()
+    for document in load_documents(root):
+        for _, _, paragraph in chunk_paragraphs(document.text):
+            store.add(document.source, paragraph)
+
+    print(f"Stored {len(store)} chunks")
+    questions = (
+        "How many days of annual leave?",
+        "Where do visitors sign in?",
+    )
+    for question in questions:
+        print()
+        print(question)
+        hits = store.search(question, k=1)
+        if not hits:
+            print("No close chunk")
+            continue
+        hit = hits[0]
+        print(f"{hit.source} ({hit.score:.2f}): {hit.text}")
+
+
+if __name__ == "__main__":
+    main()
