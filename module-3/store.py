@@ -16,13 +16,12 @@ class Hit:
 
 class MemoryStore:
     def __init__(self) -> None:
-        self._items: list[tuple[str, str, dict[str, float], int, int]] = []
+        self._items = []  # source, text, vector, start, end
 
     def __len__(self) -> int:
         return len(self._items)
 
     def add(self, source: str, text: str, start: int = 0, end: int = 0) -> None:
-        # start and end are the character location of this chunk in the parsed document.
         if text.strip():
             self._items.append((source, text, embed(text), start, end))
 

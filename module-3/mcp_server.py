@@ -15,16 +15,16 @@ def build_server(store: MemoryStore) -> MCPServer:
 
     @server.tool(description="Return the closest chunks with the source file and character location.")
     def search_docs(query: str, k: int = 2) -> list[dict]:
-        return [
-            {
+        rows = []
+        for hit in hybrid_search(store, query, k=k, rerank=True):
+            rows.append({
                 "source": hit.source,
                 "start": hit.start,
                 "end": hit.end,
                 "text": hit.text,
                 "citation": citation(hit),
-            }
-            for hit in hybrid_search(store, query, k=k, rerank=True)
-        ]
+            })
+        return rows
 
     server.calls = {"search_docs": search_docs}
     return server
