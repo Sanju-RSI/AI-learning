@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from chunk import chunk_paragraphs
+from cite import citation
 from ingest import load_documents
 from store import MemoryStore
 
@@ -11,8 +12,8 @@ def main() -> None:
     root = Path(__file__).resolve().parent / "sample_docs"
     store = MemoryStore()
     for document in load_documents(root):
-        for _, _, paragraph in chunk_paragraphs(document.text):
-            store.add(document.source, paragraph)
+        for start, end, paragraph in chunk_paragraphs(document.text):
+            store.add(document.source, paragraph, start, end)
 
     print(f"Stored {len(store)} chunks")
     questions = (
@@ -27,7 +28,7 @@ def main() -> None:
             print("No close chunk")
             continue
         hit = hits[0]
-        print(f"{hit.source} ({hit.score:.2f}): {hit.text}")
+        print(f"{citation(hit)} ({hit.score:.2f}): {hit.text}")
 
 
 if __name__ == "__main__":

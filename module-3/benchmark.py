@@ -31,8 +31,8 @@ def load_store() -> MemoryStore:
     root = Path(__file__).resolve().parent / "sample_docs"
     store = MemoryStore()
     for document in load_documents(root):
-        for _, _, paragraph in chunk_paragraphs(document.text):
-            store.add(document.source, paragraph)
+        for start, end, paragraph in chunk_paragraphs(document.text):
+            store.add(document.source, paragraph, start, end)
     return store
 
 

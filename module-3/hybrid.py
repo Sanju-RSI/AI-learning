@@ -43,7 +43,7 @@ def hybrid_search(store: MemoryStore, query: str, k: int = 2, rerank: bool = Fal
         overlap = keyword_score(query, hit.text)
         if overlap == 0:
             continue
-        mixed.append(Hit(hit.source, hit.text, (hit.score + overlap) / 2))
+        mixed.append(Hit(hit.source, hit.text, (hit.score + overlap) / 2, hit.start, hit.end))
     if rerank:
         mixed.sort(key=lambda hit: (in_order(query, hit.text), hit.score), reverse=True)
     else:
