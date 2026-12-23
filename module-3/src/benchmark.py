@@ -28,7 +28,7 @@ CASES = (
 
 
 def load_store():
-    root = Path(__file__).resolve().parent / "sample_docs"
+    root = Path(__file__).resolve().parents[1] / "sample_docs"
     store = MemoryStore()
     for document in load_documents(root):
         for start, end, paragraph in chunk_paragraphs(document.text):

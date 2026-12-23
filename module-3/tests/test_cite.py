@@ -8,7 +8,7 @@ from hybrid import retrieve
 from ingest import load_documents
 from mcp_server import build_server
 
-ROOT = Path(__file__).resolve().parent / "sample_docs"
+ROOT = Path(__file__).resolve().parents[1] / "sample_docs"
 
 
 def test_missing_chunks_do_not_call_the_model():

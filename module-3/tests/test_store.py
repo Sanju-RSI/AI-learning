@@ -6,7 +6,7 @@ from embed import cosine, embed
 from ingest import load_documents
 from store import MemoryStore
 
-ROOT = Path(__file__).resolve().parent / "sample_docs"
+ROOT = Path(__file__).resolve().parents[1] / "sample_docs"
 
 
 def test_same_text_has_score_one():

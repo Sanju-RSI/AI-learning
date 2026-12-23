@@ -5,7 +5,7 @@ import pytest
 from chunk import chunk_fixed, chunk_paragraphs, compare_strategies
 from ingest import load_documents, parse_html, parse_markdown
 
-ROOT = Path(__file__).resolve().parent / "sample_docs"
+ROOT = Path(__file__).resolve().parents[1] / "sample_docs"
 FACT = "18 days of annual leave"
 
 

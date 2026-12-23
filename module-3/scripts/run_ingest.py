@@ -1,13 +1,16 @@
 # Parse the sample documents, then compare fixed chunks with paragraph chunks.
 
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from chunk import compare_strategies
 from ingest import load_documents
 
 
 def main():
-    root = Path(__file__).resolve().parent / "sample_docs"
+    root = Path(__file__).resolve().parents[1] / "sample_docs"
     documents = load_documents(root)
     print(f"Parsed {len(documents)} documents from {root.name}")
     for document in documents:

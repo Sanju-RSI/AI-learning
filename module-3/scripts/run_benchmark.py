@@ -1,5 +1,10 @@
 # Run the fixed questions three ways: vector, hybrid, and hybrid plus rerank.
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
 from benchmark import CASES, grade, load_store
 from hybrid import retrieve
 
