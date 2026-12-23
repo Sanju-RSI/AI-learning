@@ -1,6 +1,7 @@
 import asyncio
 from pathlib import Path
 
+from answer import answer
 from benchmark import load_store
 from cite import citation
 from hybrid import retrieve
@@ -8,6 +9,10 @@ from ingest import load_documents
 from mcp_server import build_server
 
 ROOT = Path(__file__).resolve().parent / "sample_docs"
+
+
+def test_missing_chunks_do_not_call_the_model():
+    assert answer("What is the refund window?", []) == "I do not know. The retrieved text does not contain the answer."
 
 
 def test_citation_lands_on_the_same_characters_in_the_file():

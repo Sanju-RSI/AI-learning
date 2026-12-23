@@ -5,7 +5,7 @@ from pathlib import Path
 
 from chunk import chunk_paragraphs
 from ingest import load_documents
-from store import Hit, MemoryStore
+from store import MemoryStore
 
 
 @dataclass(frozen=True)
@@ -27,7 +27,7 @@ CASES = (
 )
 
 
-def load_store() -> MemoryStore:
+def load_store():
     root = Path(__file__).resolve().parent / "sample_docs"
     store = MemoryStore()
     for document in load_documents(root):
@@ -36,7 +36,7 @@ def load_store() -> MemoryStore:
     return store
 
 
-def grade(hits: list[Hit], case: Case) -> bool:
+def grade(hits, case):
     if not case.expect:
         return not hits
     return bool(hits) and case.expect in hits[0].text

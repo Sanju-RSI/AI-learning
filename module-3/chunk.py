@@ -11,7 +11,7 @@ class StrategyReport:
     fact_in_one_chunk: bool
 
 
-def chunk_fixed(text: str, size: int = 200, overlap: int = 40) -> list[tuple[int, int, str]]:
+def chunk_fixed(text, size=200, overlap=40):
     # Each next chunk starts `overlap` characters before the previous one ends.
     if size <= 0 or overlap < 0 or overlap >= size:
         raise ValueError("overlap must be smaller than size")
@@ -29,7 +29,7 @@ def chunk_fixed(text: str, size: int = 200, overlap: int = 40) -> list[tuple[int
     return pieces
 
 
-def chunk_paragraphs(text: str) -> list[tuple[int, int, str]]:
+def chunk_paragraphs(text):
     # A blank line starts a new chunk, so a sentence is not cut in half.
     pieces = []
     cursor = 0
@@ -44,7 +44,7 @@ def chunk_paragraphs(text: str) -> list[tuple[int, int, str]]:
     return pieces
 
 
-def compare_strategies(text: str, fact: str, size: int = 200, overlap: int = 40) -> list[StrategyReport]:
+def compare_strategies(text, fact, size=200, overlap=40):
     # fact_in_one_chunk is true only when the whole fact sits inside one chunk.
     strategies = {
         "fixed": chunk_fixed(text, size, overlap),

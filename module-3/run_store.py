@@ -8,7 +8,7 @@ from ingest import load_documents
 from store import MemoryStore
 
 
-def main() -> None:
+def main():
     root = Path(__file__).resolve().parent / "sample_docs"
     store = MemoryStore()
     for document in load_documents(root):

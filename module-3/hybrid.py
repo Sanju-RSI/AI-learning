@@ -2,12 +2,12 @@
 
 import re
 
-from store import Hit, MemoryStore
+from store import Hit
 
 STOP = {"the", "and", "for", "how", "what", "does", "this", "that", "with", "from", "are", "who", "when", "where"}
 
 
-def content_words(text: str) -> list[str]:
+def content_words(text):
     # Stop words sit in almost every chunk, so they are not a real match.
     return [
         word
@@ -16,7 +16,7 @@ def content_words(text: str) -> list[str]:
     ]
 
 
-def keyword_score(query: str, text: str) -> float:
+def keyword_score(query, text):
     wanted = content_words(query)
     if not wanted:
         return 0.0
@@ -24,7 +24,7 @@ def keyword_score(query: str, text: str) -> float:
     return sum(1 for word in wanted if word in found) / len(wanted)
 
 
-def in_order(query: str, text: str) -> bool:
+def in_order(query, text):
     # True when the query words show up in the chunk in the same order.
     cursor = 0
     found = content_words(text)
@@ -37,7 +37,7 @@ def in_order(query: str, text: str) -> bool:
     return True
 
 
-def hybrid_search(store: MemoryStore, query: str, k: int = 2, rerank: bool = False) -> list[Hit]:
+def hybrid_search(store, query, k=2, rerank=False):
     mixed = []
     for hit in store.search(query, k=len(store)):
         overlap = keyword_score(query, hit.text)
@@ -51,7 +51,7 @@ def hybrid_search(store: MemoryStore, query: str, k: int = 2, rerank: bool = Fal
     return mixed[:k]
 
 
-def retrieve(store: MemoryStore, query: str, mode: str, k: int = 1) -> list[Hit]:
+def retrieve(store, query, mode, k=1):
     if mode == "vector":
         return store.search(query, k=k)
     return hybrid_search(store, query, k=k, rerank=mode == "rerank")

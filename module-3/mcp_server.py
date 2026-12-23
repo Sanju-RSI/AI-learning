@@ -7,14 +7,13 @@ from mcp.server.mcpserver import MCPServer
 from benchmark import load_store
 from cite import citation
 from hybrid import hybrid_search
-from store import MemoryStore
 
 
-def build_server(store: MemoryStore) -> MCPServer:
+def build_server(store):
     server = MCPServer("rag", instructions="Search stored document chunks and return a source citation for each hit.")
 
     @server.tool(description="Return the closest chunks with the source file and character location.")
-    def search_docs(query: str, k: int = 2) -> list[dict]:
+    def search_docs(query, k=2):
         rows = []
         for hit in hybrid_search(store, query, k=k, rerank=True):
             rows.append({
@@ -30,7 +29,7 @@ def build_server(store: MemoryStore) -> MCPServer:
     return server
 
 
-def main() -> None:
+def main():
     server = build_server(load_store())
     if "--serve" in sys.argv:
         server.run()

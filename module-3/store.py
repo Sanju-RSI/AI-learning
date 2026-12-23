@@ -15,18 +15,18 @@ class Hit:
 
 
 class MemoryStore:
-    def __init__(self) -> None:
+    def __init__(self):
         self._items = []  # source, text, vector, start, end
 
-    def __len__(self) -> int:
+    def __len__(self):
         return len(self._items)
 
-    def add(self, source: str, text: str, start: int = 0, end: int = 0) -> None:
+    def add(self, source, text, start=0, end=0):
         if text.strip():
-            self._items.append((source, text, embed(text), start, end))
+            self._items.append((source, text, embed("search_document: " + text), start, end))
 
-    def search(self, query: str, k: int = 2) -> list[Hit]:
-        query_vector = embed(query)
+    def search(self, query, k=2):
+        query_vector = embed("search_query: " + query)
         hits = []
         for source, text, vector, start, end in self._items:
             score = cosine(query_vector, vector)

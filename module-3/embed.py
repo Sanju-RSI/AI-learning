@@ -1,21 +1,40 @@
-# Turn text into a vector of word weights.
+# Ask local Ollama for an embedding vector.
 
+import json
 import math
-import re
+import urllib.request
+
+HOST = "http://127.0.0.1:11434"
+MODEL = "nomic-embed-text"
+_cache = {}
 
 
-def embed(text: str) -> dict[str, float]:
-    # Shared words make two vectors closer. A model embedding can replace this later.
-    counts: dict[str, float] = {}
-    for word in re.findall(r"[a-z0-9]+", text.lower()):
-        if len(word) < 3:
-            continue
-        counts[word] = counts.get(word, 0) + 1
-    total = math.sqrt(sum(count * count for count in counts.values()))
-    if total == 0:
-        return {}
-    return {word: count / total for word, count in counts.items()}
+def embed(text):
+    text = text.strip()
+    if not text:
+        return []
+    if text in _cache:
+        return _cache[text]
+
+    body = json.dumps({"model": MODEL, "input": text}).encode()
+    request = urllib.request.Request(
+        HOST + "/api/embed",
+        data=body,
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        vector = json.load(response)["embeddings"][0]
+
+    _cache[text] = vector
+    return vector
 
 
-def cosine(left: dict[str, float], right: dict[str, float]) -> float:
-    return sum(weight * right[word] for word, weight in left.items() if word in right)
+def cosine(left, right):
+    if not left or not right:
+        return 0.0
+    dot = sum(a * b for a, b in zip(left, right))
+    left_size = math.sqrt(sum(a * a for a in left))
+    right_size = math.sqrt(sum(b * b for b in right))
+    if left_size == 0 or right_size == 0:
+        return 0.0
+    return dot / (left_size * right_size)

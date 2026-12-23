@@ -4,7 +4,7 @@ from benchmark import CASES, grade, load_store
 from hybrid import retrieve
 
 
-def main() -> None:
+def main():
     store = load_store()
     for mode in ("vector", "hybrid", "rerank"):
         marks = [grade(retrieve(store, case.question, mode), case) for case in CASES]

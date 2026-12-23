@@ -6,7 +6,7 @@ from chunk import compare_strategies
 from ingest import load_documents
 
 
-def main() -> None:
+def main():
     root = Path(__file__).resolve().parent / "sample_docs"
     documents = load_documents(root)
     print(f"Parsed {len(documents)} documents from {root.name}")

@@ -25,7 +25,7 @@ def test_html_drops_tags_and_script_text():
     assert "<" not in text
 
 
-def test_loader_reads_documents_and_skips_source_code(tmp_path: Path):
+def test_loader_reads_documents_and_skips_source_code(tmp_path):
     (tmp_path / "notes.txt").write_text("Desk opens at 9.\n", encoding="utf-8")
     (tmp_path / "app.py").write_text("print(1)\n", encoding="utf-8")
     documents = load_documents(tmp_path)

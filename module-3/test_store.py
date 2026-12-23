@@ -31,7 +31,9 @@ def test_search_finds_the_leave_sentence():
     assert "18 days of annual leave" in hits[0].text
 
 
-def test_unknown_question_returns_nothing():
+def test_related_question_scores_higher_than_an_unrelated_one():
     store = MemoryStore()
     store.add("notes.txt", "Visitors sign in at reception.")
-    assert store.search("kubernetes replica count") == []
+    related = store.search("Where do visitors sign in?", k=1)[0].score
+    unrelated = store.search("kubernetes replica count", k=1)[0].score
+    assert related > unrelated
